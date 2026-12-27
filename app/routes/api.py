@@ -47,15 +47,21 @@ def _verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode(), hashed.encode())
 
 
+def _is_admin(request: Request, db: Session) -> bool:
+    user_id = request.session.get("user_id")
+    if not user_id or not ADMIN_EMAIL:
+        return False
+    user = db.query(User).filter(User.id == user_id).first()
+    return bool(user and user.email == ADMIN_EMAIL)
+
+
 def _check_auth(wish: "Wish", password: Optional[str], request: Request, db: Session) -> None:
     """Pass if the session user owns the wish, is admin, or provides a valid password."""
     user_id = request.session.get("user_id")
     if user_id and wish.owner_id is not None and wish.owner_id == user_id:
         return
-    if user_id and ADMIN_EMAIL:
-        user = db.query(User).filter(User.id == user_id).first()
-        if user and user.email == ADMIN_EMAIL:
-            return
+    if _is_admin(request, db):
+        return
     if not wish.password_hash or not _verify_password(password or "", wish.password_hash):
         raise HTTPException(403, "Wrong password")
 
@@ -417,8 +423,8 @@ async def edit_wish(
         wish.attachment_mimetype = None
 
     if attachment and attachment.filename:
-        if not is_owner:
-            raise HTTPException(403, "Only registered users can attach files.")
+        if not is_owner and not _is_admin(request, db):
+            raise HTTPException(403, "Only the wish's registered owner or an admin can attach files.")
         content = await attachment.read()
         if len(content) > MAX_FILE_SIZE_BYTES:
             raise HTTPException(413, "File too large.")

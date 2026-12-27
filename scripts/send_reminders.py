@@ -25,7 +25,7 @@ from datetime import date, datetime
 
 from sqlalchemy import or_
 
-from app.config import BASE_URL
+from app.config import BASE_URL, SMTP_HOST
 from app.database import SessionLocal
 from app.models import Wish, WishStatus
 from app.services.email import send_email
@@ -71,6 +71,11 @@ def _email_for(wish: Wish, language: str) -> tuple[str, str]:
 
 def main() -> int:
     today = date.today()
+    # send_email() is a silent no-op without SMTP; bail out before anything gets
+    # stamped as sent, so due reminders still go out once SMTP is configured.
+    if not SMTP_HOST:
+        print(f"[reminders] {today}: SMTP_HOST is not set — nothing sent")
+        return 0
     db = SessionLocal()
     sent = 0
     try:

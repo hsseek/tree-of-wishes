@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Backup the Tree of Wishes database.
+# Backup the Tree of Wishes database and uploaded attachments.
 # SQLite: copies the file. PostgreSQL: uses pg_dump.
-# Keeps the 30 most recent backups; older ones are deleted.
+# Attachments: uploads/ is archived as uploads_<timestamp>.tar.gz.
+# Keeps the 30 most recent backups of each; older ones are deleted.
 # Usage: ./scripts/backup.sh [BACKUP_DIR]
 # Default BACKUP_DIR: <repo-root>/backups
 
@@ -37,12 +38,25 @@ if [[ "$DATABASE_URL" == sqlite://* ]]; then
   echo "SQLite backup → $DEST"
 else
   DEST="$BACKUP_DIR/wishes_${TIMESTAMP}.sql.gz"
-  pg_dump "$DATABASE_URL" | gzip > "$DEST"
+  # pg_dump rejects SQLAlchemy's driver suffix (postgresql+psycopg2://)
+  PG_URL="$(sed -E 's#^postgres(ql)?\+[^:]+://#postgresql://#' <<< "$DATABASE_URL")"
+  pg_dump "$PG_URL" | gzip > "$DEST"
   echo "PostgreSQL backup → $DEST"
 fi
 
-# Prune: keep only the $KEEP most recent backups
-ls -1t "$BACKUP_DIR"/wishes_*.{db,sql.gz} 2>/dev/null \
-  | tail -n +$((KEEP + 1)) \
-  | xargs -r rm --
+if [[ -d "$REPO_ROOT/uploads" ]]; then
+  UPLOADS_DEST="$BACKUP_DIR/uploads_${TIMESTAMP}.tar.gz"
+  tar -czf "$UPLOADS_DEST" -C "$REPO_ROOT" uploads
+  echo "Attachments backup → $UPLOADS_DEST"
+fi
+
+# Prune: keep only the $KEEP most recent of the given files.
+# nullglob drops patterns that match nothing, which would make ls fail.
+shopt -s nullglob
+prune() {
+  (( $# > KEEP )) || return 0
+  ls -1t -- "$@" | tail -n +$((KEEP + 1)) | xargs -r -d '\n' rm --
+}
+prune "$BACKUP_DIR"/wishes_*.db "$BACKUP_DIR"/wishes_*.sql.gz
+prune "$BACKUP_DIR"/uploads_*.tar.gz
 echo "Kept newest $KEEP backups in $BACKUP_DIR"
