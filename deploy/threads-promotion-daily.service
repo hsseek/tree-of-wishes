@@ -1,0 +1,12 @@
+# systemd USER unit. Emails missed posts, and a summary after each pilot week.
+[Unit]
+Description=Tree of Wishes Threads pilot daily check
+OnFailure=threads-promotion-alert@%N.service
+
+[Service]
+Type=oneshot
+# A stalled mail server must not block later runs.
+TimeoutStartSec=2min
+WorkingDirectory=/home/sun/PythonProjects/tree-of-wishes
+UnsetEnvironment=XDG_STATE_HOME
+ExecStart=/home/sun/PythonProjects/tree-of-wishes/.venv/bin/python -B -m scripts.promotion_mail daily --state %h/.local/share/threads-promotion/campaign --analytics /home/sun/PythonProjects/tree-of-wishes/wishes.db

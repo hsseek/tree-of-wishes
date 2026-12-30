@@ -1,0 +1,14 @@
+# Posting days are decided by the campaign; a healthy run on other days does nothing.
+# Later starts resume a post Threads was still preparing. Repeats never repost.
+[Unit]
+Description=Tree of Wishes Threads promotion window (20:00-21:00 KST)
+
+[Timer]
+OnCalendar=*-*-* 20:02:00 Asia/Seoul
+OnCalendar=*-*-* 20:20:00 Asia/Seoul
+OnCalendar=*-*-* 20:40:00 Asia/Seoul
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

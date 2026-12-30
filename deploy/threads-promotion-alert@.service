@@ -1,0 +1,10 @@
+# systemd USER unit. Emails REPORT_EMAIL why unit %i failed, once per reason per day.
+[Unit]
+Description=Tree of Wishes failure email for %i
+
+[Service]
+Type=oneshot
+# A stalled mail server must not block later runs.
+TimeoutStartSec=2min
+WorkingDirectory=/home/sun/PythonProjects/tree-of-wishes
+ExecStart=/home/sun/PythonProjects/tree-of-wishes/.venv/bin/python -B -m scripts.promotion_mail alert --unit %i.service --state %h/.local/share/threads-promotion/campaign

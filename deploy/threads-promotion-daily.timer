@@ -1,0 +1,10 @@
+# 09:10 KST is 00:10 UTC, just after a UTC pilot week closes.
+[Unit]
+Description=Tree of Wishes Threads pilot daily check
+
+[Timer]
+OnCalendar=*-*-* 09:10:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

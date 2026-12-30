@@ -4,7 +4,7 @@ An anonymous, public wish board with a retro aesthetic, live at <https://tree-of
 
 This README is the reference for the project's structure, configuration and behavior. `tree-of-wishes-prompt.md` is the **original build spec**, kept for history; where the two disagree, trust the code and this file.
 
-**Contents:** [Features](#features) · [Stack](#stack) · [Project structure](#project-structure) · [Getting started](#getting-started) · [Configuration](#configuration) · [Domain rules](#domain-rules) · [Routes](#routes) · [Data model](#data-model) · [Frontend](#frontend) · [Email](#email) · [Analytics](#analytics) · [Production](#production) · [Reel tooling](#reel-tooling) · [Gotchas](#gotchas)
+**Contents:** [Features](#features) · [Stack](#stack) · [Project structure](#project-structure) · [Getting started](#getting-started) · [Configuration](#configuration) · [Domain rules](#domain-rules) · [Routes](#routes) · [Data model](#data-model) · [Frontend](#frontend) · [Email](#email) · [Analytics](#analytics) · [Production](#production) · [Reel tooling](#reel-tooling) · [Threads promotion pilot](#threads-promotion-pilot) · [Gotchas](#gotchas)
 
 ---
 
@@ -22,6 +22,7 @@ This README is the reference for the project's structure, configuration and beha
 - **Keyboard shortcuts**, with on-screen equivalents for wish navigation on touch devices
 - **Self-hosted analytics** with an admin-only dashboard
 - **Instagram Reel tooling**: offline scripts, separate from the web app
+- **Threads promotion pilot**: scheduled, approval-gated posts with per-post visit reports; not yet installed
 
 ---
 
@@ -36,7 +37,7 @@ This README is the reference for the project's structure, configuration and beha
 | Auth | Starlette signed-cookie sessions, Google OAuth over `httpx` | No OAuth library |
 | Passwords | `bcrypt` directly | Not `passlib` |
 
-There is no automated test suite, linter configuration or CI.
+The web app has no automated tests; only the [Threads promotion pilot](#threads-promotion-pilot) does. There is no linter configuration or CI.
 
 ---
 
@@ -71,7 +72,11 @@ scripts/
   ensure_venv.sh        Rebuilds .venv if a system Python upgrade broke it
   gen_og_image.py       Regenerates og-*.png with headless Chrome
   pixelize.py, video_anim.py, lofi.py   Reel tooling
+  promotion/            Threads promotion CLI (python3 -m scripts.promotion)
+  promotion_mail.py     Alert and weekly report emails for the promotion pilot
+tests/                  Offline tests for the promotion pilot
 deploy/tree-of-wishes.service           systemd unit template
+deploy/threads-promotion*               systemd user units for the promotion pilot
 .claude/skills/         wish-pixelize and wish-reel agent skills
 seed.py                 Sample data for local development
 requirements.txt        Web app dependencies
@@ -283,6 +288,7 @@ Registered users get mail in their account language. Anonymous reminders use the
 - A page visit sets an anonymous `tow_vid` cookie. The visit is counted only when `analytics.js` then calls `/api/track/visit`, which filters out crawlers that do not run JavaScript.
 - Each visitor counts once per UTC day. Signed-in users are identified by user ID.
 - The source is `?src=` if present, otherwise the referrer. The first visit of the day decides it; no source is shown as "direct".
+- Campaign links must point at a board, e.g. `/tree?src=name`. The redirects from `/` and `/wish/{id}` drop `src`, and UTM tags are not read.
 - Time-on-page samples are capped at 30 minutes.
 
 ---
@@ -331,6 +337,147 @@ Offline scripts that turn wishes into vertical Instagram Reels:
 They need `ffmpeg`, `pip install -r requirements-tools.txt`, and `REEL_API_TOKEN` exported in the shell with the server's value. Output goes to `instagram_videos/`. On the server, `ffmpeg` is installed but the Python tool dependencies are not in `.venv`.
 
 The full workflows are in `.claude/skills/wish-pixelize/SKILL.md` and `.claude/skills/wish-reel/SKILL.md`.
+
+---
+
+## Threads promotion pilot
+
+A command-line tool that publishes Korean promotional posts to the project's own Threads profile, `@fyi.tree_of_wishes`, and reports the visits they bring. The pilot is four weeks, two posts a week, with no ads.
+
+> **Status on 2026-12-30:** built and tested offline only. It is **not installed or scheduled**, and it has never contacted Threads. Publishing, link previews and access tokens are unverified until a live test.
+
+### How it works
+
+- **Posts:** eight fixed texts in `scripts/promotion/plan.py`: invitations, seasonal notes and sample wishes labeled as fictional. Real wishes are never used.
+- **Timing:** each post has one window, 20:00–21:00 Asia/Seoul, on the start date and three days later, every week. A missed window is skipped, never caught up.
+- **Links:** each post links to `/tree?src=th<start date>p<slot>`. Use `/tree` for any campaign link: `/` and `/wish/{id}` drop `src` before the visit is recorded.
+- **Approval:** each week's exact text must be approved with its digest. Optionally, weeks 2–4 may run without approval, but only with both `--allow-unapproved` and `THREADS_ALLOW_UNAPPROVED=1`, and after both week 1 posts are confirmed published. This is off by default, and the supplied service does not enable it.
+- **Going live:** publishing needs both `--live` and `THREADS_LIVE=1`. Without `--live`, `run` never contacts Threads. Inside an open, approved window it shows the post it would publish.
+- **Duplicate protection:** progress is saved before each request. If Threads' answer to a publish request is unclear, the tool never resends it, and all later posts wait until you resolve it. This depends on the [rules below](#rules-that-prevent-duplicate-posts).
+
+### Commands
+
+Run from the repository root. `C` is the campaign directory used by the supplied services.
+
+```bash
+mkdir -p ~/.local/share/threads-promotion
+C=~/.local/share/threads-promotion/campaign
+P="env -u XDG_STATE_HOME python3 -B -m scripts.promotion --state $C"    # bash
+
+python3 -m scripts.promotion preview --start 2027-01-11    # read all eight posts; saves nothing
+$P init --start 2027-01-11 --account-id <numeric Threads ID>
+$P show                                    # texts, states, windows, digests
+$P approve --week 1 --digest <digest from show>
+$P run                                     # dry run
+$P pause                                   # blocks any request not yet sent
+$P resume
+$P report --analytics wishes.db            # reads the database read-only
+```
+
+### Settings
+
+Kept in `~/.config/threads-promotion/env` (mode `600`), separate from the site's `.env`:
+
+| Variable | Purpose |
+|---|---|
+| `THREADS_LIVE` | `1` allows live requests; remove it to disable them |
+| `THREADS_ACCESS_TOKEN` | Long-lived Threads user token with `threads_basic` and `threads_content_publish` |
+| `THREADS_EXPIRES_AT` | The token's expiry with a UTC offset, e.g. `2027-03-01T00:00:00+09:00` |
+| `THREADS_ALLOW_UNAPPROVED` | See Approval above |
+
+Long-lived tokens last 60 days, and the last post is 24 days after the start date, so a token created shortly before the start covers the pilot. There is no automatic refresh. Replace the token and its expiry together. According to Meta's documentation, an unpublished app like this one can post only for its accepted Threads Testers.
+
+To look up the numeric account ID without showing the token (not yet tried against Threads):
+
+```bash
+( set -a; . ~/.config/threads-promotion/env
+  printf 'Authorization: Bearer %s' "$THREADS_ACCESS_TOKEN" |
+  curl -s -H @- 'https://graph.threads.com/v1.0/me?fields=id,username' )
+```
+
+### Installing the schedule
+
+Create the campaign and the settings file first. The unit files in `deploy/` are systemd **user** units for `sun` on `xps9560`, and expect the code in the production checkout. User lingering is enabled there, so they do not depend on a login session.
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/threads-promotion*.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now threads-promotion.timer threads-promotion-daily.timer
+```
+
+| Unit | What it does |
+|---|---|
+| `threads-promotion.timer` | Runs at 20:02, 20:20 and 20:40 KST daily. A healthy campaign does nothing outside a posting window |
+| `threads-promotion-daily.timer` | Checks at 09:10 KST daily. Emails any post not confirmed when its window closed, and a summary after each pilot week |
+| `threads-promotion-alert@.service` | Emails the reason when either of the above fails, once per reason per day |
+
+All emails go to `REPORT_EMAIL` and need `SMTP_HOST` in the site's `.env`. What to expect:
+
+- While the campaign is paused or `THREADS_LIVE` is not `1`, every run is marked as failed in systemd but sends **no** alert. A post missed for that reason is still emailed the next morning.
+- An unresolved publish keeps failing and is emailed once a day until you resolve it (not while paused or off).
+- **If email itself or the site's `.venv` breaks, nothing can tell you.** A weekly summary that does not arrive is the sign to check `journalctl --user -u 'threads-promotion*'`.
+
+To stop everything: `systemctl --user disable --now threads-promotion.timer threads-promotion-daily.timer`. Do this when the pilot ends.
+
+### Recovering from a failure
+
+The alert email and `journalctl --user -u threads-promotion.service` give a reason:
+
+| Reason | What to do |
+|---|---|
+| Any reason with `state=publish_unknown`, or `reconciliation_required` | **Check the profile first**, then see below |
+| Any reason with `state=creation_unknown`, or `creation_incomplete`, `container_failed` | Nothing was published. This slot is lost; later slots are unaffected |
+| `paused`, `live_disabled` | You switched it off; see `resume` and `THREADS_LIVE` |
+| `unapproved`, `first_batch_unapproved`, `first_batch_incomplete` | Approve the week if you want it posted |
+| `container_pending`, `status_unknown` | Threads had not finished preparing the post. A later run in the same window continues; after 21:00 the slot is missed |
+| `slot_closed` | The window ended first; the slot is missed |
+| `access_missing`, `access_invalid`, `access_expired`, `access_rejected` | Replace the token and expiry together |
+| `account_mismatch` | The token belongs to a different profile than the one given to `init` |
+| `provider_limit`, `provider_error`, `request_failed`, `invalid_response` with no `state` | Threads or the network failed. Nothing was published; a later run in the same window retries |
+| `busy` | Another command is running; try again |
+| `local_io_error`, `invalid_state`, `plan_mismatch`, `stale_approval` | The campaign is missing or damaged, or the code changed after `init`. Do not recreate it; restore the matching code or investigate |
+| `analytics_error` | The daily check could not read `wishes.db`; publishing is unaffected |
+| `internal_error` | A bug; pause the campaign and read the journal |
+| No reason logged | The settings file is probably missing; read the journal |
+| `claim_missing`, `claim_mismatch`, `claim_invalid`, `init_incomplete` | The campaign was moved or copied, `XDG_STATE_HOME` or the user differs, or `init` failed. Go back to the original directory, user and environment; see the rules below |
+
+For an unclear publish, first ask Threads for the post's status. This never publishes:
+
+```bash
+( set -a; . ~/.config/threads-promotion/env
+  env -u XDG_STATE_HOME python3 -B -m scripts.promotion \
+    --state ~/.local/share/threads-promotion/campaign reconcile --slot N --live )
+```
+
+If it answers `publish_unresolved`, retire the slot so later posts can continue. This is permanent, sends nothing, and the report marks the post as unconfirmed (`$P` is defined under Commands):
+
+```bash
+$P abandon --slot N --confirm <the slot's tag from show>
+```
+
+### Rules that prevent duplicate posts
+
+- **Never restore the campaign directory from an older copy.** The tool would not know about posts published since.
+- **Do not set `XDG_STATE_HOME` or use another user.** One campaign per account is enforced by a record in `~/.local/state/tree-of-wishes-threads/`; another location would allow a second campaign.
+- **Do not move the directory or edit the post texts after `init`.** The tool then refuses to run.
+- **Use only the campaign directory above.** Commands run on a copy do not affect the real campaign.
+- If the very first `init` fails partway, it refuses to try again. Delete both the unfinished campaign directory and the account's folder in `~/.local/state/tree-of-wishes-threads/`. **Never delete that folder once a campaign has run:** it is what prevents a second one.
+
+### Reading the report
+
+- **Visitor-days** count one visitor once per UTC day, credited to that day's first source.
+- Only confirmed posts count toward the target of 20 visitor-days. Visits on other pilot links are shown but not counted. It is a rough guide, not a statistical test.
+- The fixed baseline is 2026-11-30 to 2026-12-27 (UTC): 47 visitor-days from all sources, and no wishes still stored from that period.
+- New wishes are a site-wide total. They **cannot** be linked to a post, and deleted wishes are not counted.
+
+### Tests
+
+```bash
+python3 -B -m unittest discover -s tests -p 'test_promotion*.py'
+```
+
+The tests use synthetic data and need no network, credentials or installed packages.
 
 ---
 
