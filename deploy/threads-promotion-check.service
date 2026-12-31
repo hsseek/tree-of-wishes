@@ -1,0 +1,12 @@
+# systemd USER unit. Reads the Threads profile to confirm API access. Never posts.
+[Unit]
+Description=Tree of Wishes Threads access check
+OnFailure=threads-promotion-alert@%N.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/sun/PythonProjects/tree-of-wishes
+EnvironmentFile=%h/.config/threads-promotion/env
+UnsetEnvironment=XDG_STATE_HOME
+ExecStart=/usr/bin/python3 -B -m scripts.promotion --state %h/.local/share/threads-promotion/campaign check --live
+TimeoutStartSec=2min

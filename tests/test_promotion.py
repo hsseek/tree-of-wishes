@@ -288,6 +288,29 @@ class Pilot(unittest.TestCase):
         self.assertEqual(self.call("run", "--live")["event"], "no_open_slot")
         self.assertEqual(len(self.requests), 8 * 4)
 
+    def test_check_only_reads_the_profile(self):
+        self.assertEqual(self.call("check"), {"event": "dry_run_check"})
+        self.assertFalse(self.requests)
+        self.answers.append(ME)
+        self.assertEqual(self.call("check", "--live"), {"event": "access_ok"})
+        self.assertEqual([r[0] for r in self.requests], ["GET"])
+        blocked = {"error": {"message": "API access blocked.", "code": 200, "error_subcode": 5258005}}
+        self.answers.append((400, blocked))
+        self.call("check", "--live", error="access_blocked")
+        self.approve()
+        self.answers.append((400, blocked))
+        self.call("run", "--live", error="access_blocked")
+        self.assertEqual({r[0] for r in self.requests}, {"GET"})
+        self.assertEqual(self.call("show")["posts"][0]["state"], "draft")
+        os.environ["THREADS_LIVE"] = "0"
+        self.call("check", "--live", error="live_disabled")
+
+    def test_block_during_publish_stays_parked(self):
+        self.approve()
+        self.answers.extend([ME, {"id": "501"}, READY, (400, {"error": {"code": 200}})])
+        self.call("run", "--live", error="access_blocked", phase="publish_unknown")
+        self.call("run", "--live", error="reconciliation_required", phase="publish_unknown")
+
     def test_no_catch_up_or_bypass_with_missed_first_post(self):
         self.approve()
         self.now += timedelta(minutes=30)

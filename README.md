@@ -22,7 +22,7 @@ This README is the reference for the project's structure, configuration and beha
 - **Keyboard shortcuts**, with on-screen equivalents for wish navigation on touch devices
 - **Self-hosted analytics** with an admin-only dashboard
 - **Instagram Reel tooling**: offline scripts, separate from the web app
-- **Threads promotion pilot**: scheduled, approval-gated posts with per-post visit reports; not yet installed
+- **Threads promotion pilot**: scheduled, approval-gated posts with per-post visit reports
 
 ---
 
@@ -344,7 +344,9 @@ The full workflows are in `.claude/skills/wish-pixelize/SKILL.md` and `.claude/s
 
 A command-line tool that publishes Korean promotional posts to the project's own Threads profile, `@fyi.tree_of_wishes`, and reports the visits they bring. The pilot is four weeks, two posts a week, with no ads.
 
-> **Status on 2026-12-30:** built and tested offline only. It is **not installed or scheduled**, and it has never contacted Threads. Publishing, link previews and access tokens are unverified until a live test.
+> **Status on 2026-12-31:** installed on `xps9560` with live posting on; the first post is due 2027-01-03. The token, account check and emails have been verified. **Nothing has been published yet**, so publishing and link previews are still unverified.
+>
+> The original start on 2026-12-31 was missed because Meta locked the developer account ("unusual activity") until it was confirmed by hand. This can happen again.
 
 ### How it works
 
@@ -369,6 +371,7 @@ $P init --start 2027-01-11 --account-id <numeric Threads ID>
 $P show                                    # texts, states, windows, digests
 $P approve --week 1 --digest <digest from show>
 $P run                                     # dry run
+$P check --live                            # confirm access; reads the profile only
 $P pause                                   # blocks any request not yet sent
 $P resume
 $P report --analytics wishes.db            # reads the database read-only
@@ -387,7 +390,7 @@ Kept in `~/.config/threads-promotion/env` (mode `600`), separate from the site's
 
 Long-lived tokens last 60 days, and the last post is 24 days after the start date, so a token created shortly before the start covers the pilot. There is no automatic refresh. Replace the token and its expiry together. According to Meta's documentation, an unpublished app like this one can post only for its accepted Threads Testers.
 
-To look up the numeric account ID without showing the token (not yet tried against Threads):
+To look up the numeric account ID without showing the token:
 
 ```bash
 ( set -a; . ~/.config/threads-promotion/env
@@ -403,14 +406,15 @@ Create the campaign and the settings file first. The unit files in `deploy/` are
 mkdir -p ~/.config/systemd/user
 cp deploy/threads-promotion*.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now threads-promotion.timer threads-promotion-daily.timer
+systemctl --user enable --now threads-promotion.timer threads-promotion-daily.timer threads-promotion-check.timer
 ```
 
 | Unit | What it does |
 |---|---|
 | `threads-promotion.timer` | Runs at 20:02, 20:20 and 20:40 KST daily. A healthy campaign does nothing outside a posting window |
 | `threads-promotion-daily.timer` | Checks at 09:10 KST daily. Emails any post not confirmed when its window closed, and a summary after each pilot week |
-| `threads-promotion-alert@.service` | Emails the reason when either of the above fails, once per reason per day |
+| `threads-promotion-check.timer` | Confirms at 10:00 and 18:00 KST daily that Threads still accepts the token. Never posts |
+| `threads-promotion-alert@.service` | Emails the reason when any of the above fails, once per reason per day |
 
 All emails go to `REPORT_EMAIL` and need `SMTP_HOST` in the site's `.env`. What to expect:
 
@@ -418,7 +422,7 @@ All emails go to `REPORT_EMAIL` and need `SMTP_HOST` in the site's `.env`. What 
 - An unresolved publish keeps failing and is emailed once a day until you resolve it (not while paused or off).
 - **If email itself or the site's `.venv` breaks, nothing can tell you.** A weekly summary that does not arrive is the sign to check `journalctl --user -u 'threads-promotion*'`.
 
-To stop everything: `systemctl --user disable --now threads-promotion.timer threads-promotion-daily.timer`. Do this when the pilot ends.
+To stop everything: `systemctl --user disable --now threads-promotion.timer threads-promotion-daily.timer threads-promotion-check.timer`. Do this when the pilot ends.
 
 ### Recovering from a failure
 
@@ -433,6 +437,7 @@ The alert email and `journalctl --user -u threads-promotion.service` give a reas
 | `container_pending`, `status_unknown` | Threads had not finished preparing the post. A later run in the same window continues; after 21:00 the slot is missed |
 | `slot_closed` | The window ended first; the slot is missed |
 | `access_missing`, `access_invalid`, `access_expired`, `access_rejected` | Replace the token and expiry together |
+| `access_blocked` | Meta locked the developer account or app. Open <https://developers.facebook.com/apps/> yourself, complete any account confirmation, then run `check --live`. On 2026-12-31 the same token worked again afterwards |
 | `account_mismatch` | The token belongs to a different profile than the one given to `init` |
 | `provider_limit`, `provider_error`, `request_failed`, `invalid_response` with no `state` | Threads or the network failed. Nothing was published; a later run in the same window retries |
 | `busy` | Another command is running; try again |
@@ -463,6 +468,7 @@ $P abandon --slot N --confirm <the slot's tag from show>
 - **Do not move the directory or edit the post texts after `init`.** The tool then refuses to run.
 - **Use only the campaign directory above.** Commands run on a copy do not affect the real campaign.
 - If the very first `init` fails partway, it refuses to try again. Delete both the unfinished campaign directory and the account's folder in `~/.local/state/tree-of-wishes-threads/`. **Never delete that folder once a campaign has run:** it is what prevents a second one.
+- **Restarting with new dates** is safe only if `show` lists every slot as `draft` with publication `not_attempted`, and the profile shows no pilot posts. Then stop the timers, move the campaign directory and the account's folder out of the way together, run `init` again and approve week 1 again.
 
 ### Reading the report
 

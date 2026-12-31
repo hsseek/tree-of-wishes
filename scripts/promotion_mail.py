@@ -22,6 +22,10 @@ from scripts.promotion.state import write_json
 QUIET = {"paused", "live_disabled"}
 
 
+HINTS = {"access_blocked": "Meta blocked API access. Open https://developers.facebook.com/apps/ "
+                           "and complete any account confirmation shown there."}
+
+
 def send(subject, body):
     # Imported here because app.config loads .env and prepares uploads/.
     from app.config import REPORT_EMAIL, SMTP_HOST
@@ -78,6 +82,8 @@ def alert(unit, state, now):
         return
     send("[Tree of Wishes] Threads promotion needs attention",
          f"{unit} failed.\n\n" + "\n".join(f"- {r}" for r in fresh)
+         + "".join(f"\n\n{hint}" for key, hint in HINTS.items()
+                   if any(f"reason={key}" in r.split(", ") for r in fresh))
          + f"\n\nDetails: journalctl --user -u {unit}\n"
          "Next steps: 'Recovering from a failure' in README.md.\n"
          "The same reason is not emailed again today.\n")

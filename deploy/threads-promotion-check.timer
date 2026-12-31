@@ -1,0 +1,11 @@
+# Early enough to fix a block by hand before the 20:00 window.
+[Unit]
+Description=Tree of Wishes Threads access check, daily
+
+[Timer]
+OnCalendar=*-*-* 10:00:00 Asia/Seoul
+OnCalendar=*-*-* 18:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

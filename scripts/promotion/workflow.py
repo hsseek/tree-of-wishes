@@ -166,3 +166,15 @@ def reconcile(root, state, clock, live, slot):
     attempt["state"] = "published"
     save(root, state)
     return {"event": "reconciled", "slot": slot}
+
+
+def check(root, state, clock, live):
+    """Read the profile only, to notice lost access before a post is due."""
+    def guard():
+        require_live(root, state["plan"])
+
+    if not live:
+        return {"event": "dry_run_check"}
+    guard()
+    Threads(state["plan"]["account"], clock).verify(guard)
+    return {"event": "access_ok"}

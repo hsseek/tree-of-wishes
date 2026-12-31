@@ -80,6 +80,11 @@ class Mail(unittest.TestCase):
         self.assertIn("- reason=busy\n", body)
         self.assertNotIn("secret", body)
 
+    def test_blocked_access_says_what_to_do(self):
+        body, = self.alert(line("access_blocked"))
+        self.assertIn("https://developers.facebook.com/apps/", body)
+        self.assertNotIn("developers.facebook.com", self.alert(line("busy"))[0])
+
     def test_missed_posts_and_finished_week_sent_once(self):
         self.campaign()
         sent = self.daily()

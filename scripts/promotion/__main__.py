@@ -46,13 +46,13 @@ def arguments(argv):
                                   help="permanently retire one parked slot without any request")
     abandon.add_argument("--slot", type=int, choices=range(1, 9), required=True)
     abandon.add_argument("--confirm", required=True, help="exact slot tag from show")
-    for name in ("run", "reconcile"):
+    for name in ("run", "reconcile", "check"):
         cmd = commands.add_parser(name, allow_abbrev=False)
         cmd.add_argument("--live", action="store_true", help="requires THREADS_LIVE=1")
         if name == "run":
             cmd.add_argument("--allow-unapproved", action="store_true",
                              help="requires THREADS_ALLOW_UNAPPROVED=1 and published week 1")
-        else:
+        elif name == "reconcile":
             cmd.add_argument("--slot", type=int, choices=range(1, 9), required=True)
     commands.add_parser("report", allow_abbrev=False).add_argument("--analytics", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -92,6 +92,8 @@ def dispatch(args):
             return state.abandon(root, campaign, args.slot, args.confirm)
         if command == "run":
             return workflow.run(root, campaign, clock, args.live, args.allow_unapproved, sleep)
+        if command == "check":
+            return workflow.check(root, campaign, clock, args.live)
         if command == "reconcile":
             return workflow.reconcile(root, campaign, clock, args.live, args.slot)
         raise state.Blocked("invalid_command")

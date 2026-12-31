@@ -60,6 +60,9 @@ class Threads:
             error = data.get("error")
             if isinstance(error, dict) and error.get("code") == 190:
                 raise Blocked("access_rejected")
+            if isinstance(error, dict) and error.get("code") == 200:
+                # "API access blocked": Meta locked the developer account or app.
+                raise Blocked("access_blocked")
             if result.status != 200 or "error" in data:
                 raise Blocked("provider_error")
             return data
