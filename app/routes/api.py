@@ -180,7 +180,7 @@ def list_wishes(
         q = (
             db.query(Wish)
             .filter(Wish.board == "columbarium")
-            .order_by(desc(Wish.due_date))
+            .order_by(desc(Wish.due_date), desc(Wish.id))
         )
 
     total = q.count()

@@ -24,6 +24,8 @@
 
   "columbarium.title": "Columbarium",
   "columbarium.subtitle": "Memorial of wishes that have passed",
+  "columbarium.loading": "Loading wishes…",
+  "columbarium.loadError": "Couldn’t load wishes. Refresh the page to try again.",
 
   "settings.title": "Settings",
   "settings.language": "Language",

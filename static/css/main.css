@@ -592,20 +592,13 @@ body.season-winter .ff-popular .ff-glyph {
   font-size: 10px; color: #8070b8; letter-spacing: 0.3px;
 }
 
-/* Load more inside wall */
-.load-more-niche {
-  flex: 0 0 auto; width: 88px; min-height: 76px;
-  display: flex; align-items: center; justify-content: center;
-  background: #0e0c24;
-  border-top: 2px solid #0e0c24; border-left: 2px solid #0e0c24;
-  border-bottom: 2px solid #30285e; border-right: 2px solid #30285e;
+.columbarium-page-end {
+  min-height: 1px;
+  padding-top: 12px;
+  text-align: center;
+  color: var(--text-muted);
 }
-.btn-load-more-niche {
-  background: transparent; border: 1px solid #28246a; color: #7060b0;
-  padding: 6px 12px; border-radius: var(--radius); cursor: pointer;
-  font-family: var(--font); font-size: 10px;
-}
-.btn-load-more-niche:hover { background: #1a1840; color: #a090e0; }
+.columbarium-page-end:empty { padding-top: 0; }
 
 /* ─── Modal ──────────────────────────────────────────────────────────────────── */
 #modal-backdrop {
@@ -938,10 +931,10 @@ body.season-winter .ff-popular .ff-glyph {
   .tree-actions { width: 100%; }
   .search-bar-inline input { width: 130px; }
   .columbarium-frame { padding: 0 8px 24px; }
-  .niche, .load-more-niche { width: 70px; min-height: 64px; }
+  .niche { width: 70px; min-height: 64px; }
 }
-@media (min-width: 760px)  { .niche, .load-more-niche { width: 100px; } }
-@media (min-width: 1000px) { .niche, .load-more-niche { width: 110px; } }
+@media (min-width: 760px)  { .niche { width: 100px; } }
+@media (min-width: 1000px) { .niche { width: 110px; } }
 
 /* ─── Keyboard shortcuts help overlay ─────────────────────────────────────────── */
 .shortcuts-overlay {

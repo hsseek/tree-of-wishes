@@ -24,6 +24,8 @@
 
   "columbarium.title": "봉안당",
   "columbarium.subtitle": "이루어지지 못한 소원들의 안식처",
+  "columbarium.loading": "소원을 불러오는 중…",
+  "columbarium.loadError": "소원을 불러오지 못했어요. 페이지를 새로고침해 다시 시도해 주세요.",
 
   "settings.title": "설정",
   "settings.language": "언어",

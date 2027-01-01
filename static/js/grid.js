@@ -254,84 +254,76 @@ class ColumbariumWall {
     this.container          = container;
     this.onOpen             = onOpen;
     this.popover            = popover;
-    this.wishes             = [];
-    this.page               = 0;
-    this.hasMore            = true;
-    this.loading            = false;
-    this._loaded            = 0;
-    this._popularThreshold  = Infinity;
+    this.wishes = [];
+
+    this._pageEnd = document.createElement('div');
+    this._pageEnd.className = 'columbarium-page-end';
+    this._pageEnd.setAttribute('role', 'status');
+    this.container.after(this._pageEnd);
   }
 
   async init() {
+    this._observer?.disconnect();
+    const observer = new IntersectionObserver(([entry]) => {
+      if (this._observer === observer && entry.isIntersecting) this.loadMore();
+    }, { rootMargin: '0px 0px 240px 0px' });
+    this._observer = observer;
+
     this.wishes  = [];
     this.page    = 0;
     this.hasMore = true;
-    this._loaded = 0;
-    await this._loadPage();
-    this._render();
+    this.loading = false;
+    this._popularThreshold = Infinity;
+    this.container.replaceChildren();
+    this.container.classList.add('columbarium-wall');
+
+    await this.loadMore();
   }
 
   async loadMore() {
-    if (!this.hasMore || this.loading) return;
-    const prevLen = this.wishes.length;
-    await this._loadPage();
+    const observer = this._observer;
+    if (!observer || !this.hasMore || this.loading) return;
+    this.loading = true;
+    this._pageEnd.textContent = i18n.t('columbarium.loading');
 
+    try {
+      const resp = await fetch(`/api/wishes?board=columbarium&page=${this.page}`);
+      if (!resp.ok) throw new Error(`Wish list request failed (${resp.status})`);
+      const data = await resp.json();
+      if (this._observer !== observer) return;
+
+      this._appendWishes(data.wishes);
+      this.hasMore = data.has_more;
+      this.page++;
+      this._pageEnd.textContent = '';
+
+      // Recheck the sentinel after appending, even if it never left the viewport.
+      observer.unobserve(this._pageEnd);
+      observer.takeRecords();
+      if (this.hasMore) observer.observe(this._pageEnd);
+    } catch (e) {
+      if (this._observer !== observer) return;
+      console.error('ColumbariumWall fetch error:', e);
+      this._pageEnd.textContent = i18n.t('columbarium.loadError');
+    } finally {
+      if (this._observer === observer) this.loading = false;
+    }
+  }
+
+  _appendWishes(wishes) {
+    this.wishes.push(...wishes);
     const newThreshold = _top10Threshold(this.wishes);
     if (newThreshold !== this._popularThreshold) {
       this._popularThreshold = newThreshold;
       this.container.querySelectorAll('.niche').forEach((el, i) => {
         const w = this.wishes[i];
-        if (!w) return;
         const isPopular = w.likes >= this._popularThreshold;
         el.classList.toggle('niche-popular', isPopular);
         const likesEl = el.querySelector('.niche-likes');
-        if (likesEl) likesEl.textContent = (isPopular ? '💐' : '✿') + ' ' + w.likes;
+        likesEl.textContent = (isPopular ? '💐' : '✿') + ' ' + w.likes;
       });
     }
-
-    const lmBtn = this.container.querySelector('.load-more-niche');
-    this.wishes.slice(prevLen).forEach(w => {
-      this.container.insertBefore(this._makeNiche(w), lmBtn);
-    });
-    this._updateLoadMore();
-  }
-
-  async _loadPage() {
-    this.loading = true;
-    try {
-      const resp = await fetch(`/api/wishes?board=columbarium&page=${this.page}`);
-      const data = await resp.json();
-      this.wishes.push(...data.wishes);
-      this.hasMore = data.has_more;
-      this.page++;
-    } catch (e) {
-      console.error('ColumbariumWall fetch error:', e);
-      this.hasMore = false;
-    } finally {
-      this.loading = false;
-    }
-  }
-
-  _render() {
-    this._popularThreshold = _top10Threshold(this.wishes);
-    this.container.innerHTML = '';
-    this.container.classList.add('columbarium-wall');
-    this.wishes.forEach(w => this.container.appendChild(this._makeNiche(w)));
-    this._updateLoadMore();
-  }
-
-  _updateLoadMore() {
-    this.container.querySelector('.load-more-niche')?.remove();
-    if (this.hasMore) {
-      const cell = document.createElement('div');
-      cell.className = 'load-more-niche';
-      const btn = document.createElement('button');
-      btn.className = 'btn-load-more-niche';
-      btn.textContent = i18n.t('btn.loadMore');
-      btn.addEventListener('click', () => this.loadMore());
-      cell.appendChild(btn);
-      this.container.appendChild(cell);
-    }
+    wishes.forEach(wish => this.container.appendChild(this._makeNiche(wish)));
   }
 
   _makeNiche(wish) {

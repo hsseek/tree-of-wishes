@@ -247,6 +247,7 @@ Defined in `app/models.py`.
 ## Frontend
 
 - `grid.js`: `WishGrid` delegates to `FireflyCanvas` (Tree) or `ColumbariumWall`. Also contains the hover preview and keyword extraction.
+- The Columbarium automatically appends more wishes as you scroll near the bottom, until all wishes have loaded. Wishes are ordered by latest due date, with higher wish IDs first when dates tie.
 - `modal.js`: `WishModal` handles viewing, liking, sharing, unlocking and editing.
 - `app.js`: page startup, wish creation, search, language toggle, shortcuts.
 - `i18n.js`: translations for elements marked `data-i18n*` and `i18n.t()` calls.
